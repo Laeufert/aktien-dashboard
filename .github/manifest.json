@@ -1,0 +1,18 @@
+{
+  "name": "Aktien-Dashboard",
+  "short_name": "Aktien",
+  "description": "Live Aktien-Portfolio Dashboard (NASDAQ 100, S&P 500, DAX, EURO STOXX 50)",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0f19",
+  "theme_color": "#0b0f19",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
