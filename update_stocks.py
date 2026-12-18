@@ -6,76 +6,65 @@ import pandas as pd
 import yfinance as yf
 
 # ==============================================================================
-# Vollständige & automatische Aktien-Konfiguration
-# - NASDAQ 100 & S&P 500 werden automatisch aktuell von Wikipedia geladen!
-# - DAX 40, EURO STOXX 50 & eigene Werte (Singulus, Dell, HP) sind fest definiert
-#   (mit korrekten Börsen-Suffixen .DE, .PA, .AS, .MI, .MC, .HE, .BR, .IR).
-# - Duplikate (z.B. Apple im NASDAQ 100 + S&P 500) werden automatisch zusammengeführt.
+# Vollständige & zuverlässige Aktien-Konfiguration (OHNE Wikipedia-Blockade!)
+# - S&P 500: Wird von DataHub/GitHub CSV geladen (fallback-sicher)
+# - NASDAQ 100: Komplett fest hinterlegt (alle ~100 Werte, keine Blockade!)
+# - DAX 40 & EURO STOXX 50: Komplett fest hinterlegt (.DE, .PA, .AS, .MI, ...)
 # ==============================================================================
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; AktienDashboardBot/1.0)"
-}
+SP500_CSV_URL = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 
 
-def fetch_html(url: str) -> str:
-    req = urllib.request.Request(url, headers=HEADERS)
+def load_sp500_from_github():
+    req = urllib.request.Request(SP500_CSV_URL, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=20) as resp:
-        return resp.read().decode("utf-8", errors="ignore")
-
-
-def load_sp500_from_wikipedia():
-    url = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
-    html = fetch_html(url)
-    tables = pd.read_html(StringIO(html))
-    df = tables[0]
+        csv_text = resp.read().decode("utf-8", errors="ignore")
+    df = pd.read_csv(StringIO(csv_text))
     items = []
     for _, row in df.iterrows():
         raw_sym = str(row["Symbol"]).strip()
-        # Yahoo Finance nutzt Bindestrich statt Punkt (z.B. BRK.B -> BRK-B)
         symbol = raw_sym.replace(".", "-")
         name = str(row["Security"]).strip()
-        items.append({
-            "symbol": symbol,
-            "name": name,
-            "currency": "$",
-            "indices": ["S&P 500"],
-        })
-    print(f"Wikipedia S&P 500 geladen: {len(items)} Werte")
-    return items
-
-
-def load_nasdaq100_from_wikipedia():
-    url = "https://en.wikipedia.org/wiki/Nasdaq-100"
-    html = fetch_html(url)
-    tables = pd.read_html(StringIO(html))
-    df = None
-    for t in tables:
-        cols = [str(c).lower() for c in t.columns]
-        if any("ticker" in c or "symbol" in c for c in cols) and any("company" in c or "security" in c for c in cols):
-            if len(t) >= 80:
-                df = t
-                break
-    if df is None:
-        raise RuntimeError("NASDAQ-100 Tabelle auf Wikipedia nicht gefunden.")
-
-    sym_col = next(c for c in df.columns if "ticker" in str(c).lower() or "symbol" in str(c).lower())
-    name_col = next(c for c in df.columns if "company" in str(c).lower() or "security" in str(c).lower())
-
-    items = []
-    for _, row in df.iterrows():
-        symbol = str(row[sym_col]).strip().replace(".", "-")
-        name = str(row[name_col]).strip()
         if not symbol or symbol.lower() == "nan":
             continue
         items.append({
             "symbol": symbol,
             "name": name,
             "currency": "$",
-            "indices": ["NASDAQ 100"],
+            "indices": ["S&P 500"],
         })
-    print(f"Wikipedia NASDAQ 100 geladen: {len(items)} Werte")
+    print(f"GitHub CSV S&P 500 geladen: {len(items)} Werte")
     return items
+
+
+# Vollständiger NASDAQ 100 (fest hinterlegt -> 100% zuverlässig!)
+NASDAQ_100 = [
+    ("AAPL", "Apple"), ("ABNB", "Airbnb"), ("ADBE", "Adobe"), ("ADI", "Analog Devices"),
+    ("ADP", "ADP"), ("ADSK", "Autodesk"), ("AEP", "American Electric Power"), ("AMAT", "Applied Materials"),
+    ("AMD", "AMD"), ("AMGN", "Amgen"), ("AMZN", "Amazon"), ("ANSS", "ANSYS"),
+    ("APP", "AppLovin"), ("ARM", "Arm Holdings"), ("ASML", "ASML Holding (US)"), ("AVGO", "Broadcom"),
+    ("AZN", "AstraZeneca (US)"), ("BIIB", "Biogen"), ("BKNG", "Booking Holdings"), ("BKR", "Baker Hughes"),
+    ("CCEP", "Coca-Cola Europacific"), ("CDNS", "Cadence Design"), ("CDW", "CDW Corporation"), ("CEG", "Constellation Energy"),
+    ("CHTR", "Charter Communications"), ("CMCSA", "Comcast"), ("COST", "Costco Wholesale"), ("CPRT", "Copart"),
+    ("CRWD", "CrowdStrike"), ("CSCO", "Cisco Systems"), ("CSGP", "CoStar Group"), ("CSX", "CSX Corporation"),
+    ("CTAS", "Cintas"), ("CTSH", "Cognizant"), ("DASH", "DoorDash"), ("DDOG", "Datadog"),
+    ("DXCM", "Dexcom"), ("EA", "Electronic Arts"), ("EXC", "Exelon"), ("FANG", "Diamondback Energy"),
+    ("FAST", "Fastenal"), ("FTNT", "Fortinet"), ("GEHC", "GE HealthCare"), ("GFS", "GlobalFoundries"),
+    ("GILD", "Gilead Sciences"), ("GOOG", "Alphabet C"), ("GOOGL", "Alphabet A"), ("HON", "Honeywell"),
+    ("IDXX", "IDEXX Laboratories"), ("INTC", "Intel"), ("INTU", "Intuit"), ("ISRG", "Intuitive Surgical"),
+    ("KDP", "Keurig Dr Pepper"), ("KHC", "Kraft Heinz"), ("KLAC", "KLA Corporation"), ("LIN", "Linde"),
+    ("LRCX", "Lam Research"), ("LULU", "Lululemon Athletica"), ("MAR", "Marriott"), ("MCHP", "Microchip Technology"),
+    ("MDLZ", "Mondelez"), ("MELI", "MercadoLibre"), ("META", "Meta Platforms"), ("MNST", "Monster Beverage"),
+    ("MRVL", "Marvell Technology"), ("MSFT", "Microsoft"), ("MSTR", "MicroStrategy"), ("MU", "Micron Technology"),
+    ("NFLX", "Netflix"), ("NVDA", "NVIDIA"), ("NXPI", "NXP Semiconductors"), ("ODFL", "Old Dominion Freight"),
+    ("ON", "ON Semiconductor"), ("ORLY", "O'Reilly Automotive"), ("PANW", "Palo Alto Networks"), ("PAYX", "Paychex"),
+    ("PCAR", "PACCAR"), ("PDD", "PDD Holdings"), ("PEP", "PepsiCo"), ("PLTR", "Palantir Technologies"),
+    ("PYPL", "PayPal"), ("QCOM", "Qualcomm"), ("REGN", "Regeneron"), ("ROP", "Roper Technologies"),
+    ("ROST", "Ross Stores"), ("SBUX", "Starbucks"), ("SNPS", "Synopsys"), ("TEAM", "Atlassian"),
+    ("TMUS", "T-Mobile US"), ("TSLA", "Tesla"), ("TTD", "The Trade Desk"), ("TTWO", "Take-Two Interactive"),
+    ("TXN", "Texas Instruments"), ("VRSK", "Verisk Analytics"), ("VRTX", "Vertex Pharmaceuticals"), ("WBD", "Warner Bros. Discovery"),
+    ("WDAY", "Workday"), ("XEL", "Xcel Energy"), ("ZS", "Zscaler"),
+]
 
 
 STATIC_DEFINITIONS = [
@@ -189,17 +178,19 @@ def build_merged_definitions():
     for item in STATIC_DEFINITIONS:
         add_item(item)
 
-    try:
-        for item in load_nasdaq100_from_wikipedia():
-            add_item(item)
-    except Exception as e:
-        print(f"WARNUNG: NASDAQ 100 konnte nicht von Wikipedia geladen werden: {e}")
+    for sym, name in NASDAQ_100:
+        add_item({
+            "symbol": sym,
+            "name": name,
+            "currency": "$",
+            "indices": ["NASDAQ 100"],
+        })
 
     try:
-        for item in load_sp500_from_wikipedia():
+        for item in load_sp500_from_github():
             add_item(item)
     except Exception as e:
-        print(f"WARNUNG: S&P 500 konnte nicht von Wikipedia geladen werden: {e}")
+        print(f"WARNUNG: S&P 500 CSV konnte nicht geladen werden: {e}")
 
     return list(merged.values())
 
