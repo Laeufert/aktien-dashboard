@@ -2,58 +2,81 @@
 <html lang="de" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Aktien-Portfolio Dashboard</title>
+
+  <!-- PWA / App-Einstellungen für iOS & Android -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0b0f19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Aktien" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
-    body { background-color: #0b0f19; color: #f1f5f9; }
+    body {
+      background-color: #0b0f19;
+      color: #f1f5f9;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      -webkit-tap-highlight-color: transparent;
+    }
     .card { background-color: #111827; border: 1px solid #1f2937; }
-    .spark-svg { width: 100%; height: 56px; display: block; }
+    .spark-svg { width: 100%; height: 52px; display: block; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
 <body class="min-h-screen font-sans antialiased">
-  <div class="max-w-[1600px] mx-auto px-4 py-6">
+  <div class="max-w-[1600px] mx-auto px-3 sm:px-4 py-4 sm:py-6">
     <!-- Header -->
-    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-      <div>
-        <h1 class="text-2xl font-bold tracking-tight text-white">Aktien-Dashboard</h1>
-        <p class="text-sm text-slate-400">Turbo-Modus (SVG-Sparklines + Smart-Paging) • Quelle: <code class="text-slate-300">data.json</code></p>
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4 sm:mb-6">
+      <div class="flex items-center justify-between md:block">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">Aktien-Dashboard</h1>
+          <p class="text-xs sm:text-sm text-slate-400 hidden sm:block">Turbo-Modus &amp; Mobile PWA • Quelle: <code class="text-slate-300">data.json</code></p>
+        </div>
+        <button id="refreshBtnMobile" class="md:hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 active:bg-indigo-500 text-white transition">
+          Aktualisieren
+        </button>
       </div>
-      <div class="flex items-center gap-3 flex-wrap">
-        <span id="statusBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <span id="statusBadge" class="inline-flex items-center gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
           Lade data.json...
         </span>
-        <button id="refreshBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
+        <button id="refreshBtn" class="hidden md:inline-flex px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
           Aktualisieren
         </button>
       </div>
     </header>
 
     <!-- Tabs -->
-    <nav id="tabsNav" class="flex items-center gap-2 overflow-x-auto pb-2 mb-5"></nav>
+    <nav id="tabsNav" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-4"></nav>
 
     <!-- Controls: Search + Sort -->
-    <div class="card rounded-xl p-4 mb-5 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+    <div class="card rounded-xl p-3 sm:p-4 mb-4 sm:mb-5 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
       <input
         id="searchInput"
         type="text"
-        placeholder="Suche nach Name oder Ticker (z.B. Apple, SAP, DELL)..."
-        class="w-full lg:w-96 px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+        placeholder="Suche nach Name oder Ticker..."
+        class="w-full lg:w-96 px-3.5 py-2.5 sm:py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
       />
-      <div class="flex items-center gap-2 flex-wrap">
-        <span class="text-xs text-slate-400 mr-1">Sortieren nach:</span>
-        <button data-sort="name" class="sort-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Name</button>
-        <button data-sort="price" class="sort-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Kurs</button>
-        <button data-sort="change_1d" class="sort-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">1T</button>
-        <button data-sort="change_1m" class="sort-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">1M</button>
-        <button data-sort="change_3m" class="sort-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">3M</button>
-        <button data-sort="change_6m" class="sort-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">6M</button>
-        <button data-sort="change_1y" class="sort-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">1J</button>
+      <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        <span class="text-xs text-slate-400 mr-1 shrink-0 hidden sm:inline">Sortieren:</span>
+        <button data-sort="name" class="sort-btn shrink-0 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Name</button>
+        <button data-sort="price" class="sort-btn shrink-0 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Kurs</button>
+        <button data-sort="change_1d" class="sort-btn shrink-0 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">1T</button>
+        <button data-sort="change_1m" class="sort-btn shrink-0 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">1M</button>
+        <button data-sort="change_3m" class="sort-btn shrink-0 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">3M</button>
+        <button data-sort="change_6m" class="sort-btn shrink-0 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">6M</button>
+        <button data-sort="change_1y" class="sort-btn shrink-0 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">1J</button>
       </div>
     </div>
 
-    <!-- Table Header -->
+    <!-- Table Header (Desktop only) -->
     <div class="hidden xl:grid grid-cols-12 gap-3 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
       <div class="col-span-3">Aktie / Indizes</div>
       <div class="col-span-1 text-right">Kurs</div>
@@ -70,20 +93,20 @@
     <div id="stockList" class="space-y-2.5"></div>
 
     <!-- Pagination / Load More -->
-    <div id="paginationBar" class="mt-5 flex flex-col sm:flex-row items-center justify-center gap-3"></div>
+    <div id="paginationBar" class="mt-5 mb-6 flex flex-col sm:flex-row items-center justify-center gap-3"></div>
   </div>
 
   <!-- Modal for enlarged interactive Chart.js chart -->
-  <div id="chartModal" class="fixed inset-0 bg-black/75 hidden items-center justify-center p-4 z-50">
-    <div class="card rounded-2xl max-w-3xl w-full p-6">
-      <div class="flex items-center justify-between mb-4">
-        <div>
-          <h2 id="modalTitle" class="text-lg font-bold text-white"></h2>
-          <p id="modalSubtitle" class="text-sm text-slate-400"></p>
+  <div id="chartModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-3 sm:p-4 z-50">
+    <div class="card rounded-2xl max-w-3xl w-full p-4 sm:p-6">
+      <div class="flex items-center justify-between mb-4 gap-2">
+        <div class="min-w-0">
+          <h2 id="modalTitle" class="text-base sm:text-lg font-bold text-white truncate"></h2>
+          <p id="modalSubtitle" class="text-xs sm:text-sm text-slate-400"></p>
         </div>
-        <button id="closeModal" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm text-slate-200">Schließen</button>
+        <button id="closeModal" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm text-slate-200">Schließen</button>
       </div>
-      <div class="h-72">
+      <div class="h-64 sm:h-72">
         <canvas id="modalCanvas"></canvas>
       </div>
     </div>
@@ -137,13 +160,12 @@
       return `${Number(val || 0).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency || "$"}`;
     }
 
-    // Ultra-schneller Inline-SVG-Sparkline-Generator (ersetzt tausende Chart.js-Instanzen)
     function buildSparklineSvg(series, color) {
       if (!Array.isArray(series) || series.length < 2) {
-        return `<div class="h-[56px] flex items-center justify-center text-[10px] text-slate-600">—</div>`;
+        return `<div class="h-[52px] flex items-center justify-center text-[10px] text-slate-600">—</div>`;
       }
       const w = 140;
-      const h = 56;
+      const h = 52;
       const pad = 3;
       let min = Infinity;
       let max = -Infinity;
@@ -207,13 +229,13 @@
         return `
           <button
             onclick="setTab('${t.id}')"
-            class="shrink-0 px-3.5 py-2 rounded-lg text-sm font-medium transition border ${
+            class="shrink-0 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition border ${
               isActive
                 ? "bg-indigo-600 text-white border-indigo-500"
                 : "bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800"
             }"
           >
-            ${t.label} <span class="ml-1.5 px-1.5 py-0.5 rounded text-xs ${isActive ? "bg-indigo-500/50 text-white" : "bg-slate-800 text-slate-400"}">${count}</span>
+            ${t.label} <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] sm:text-xs ${isActive ? "bg-indigo-500/50 text-white" : "bg-slate-800 text-slate-400"}">${count}</span>
           </button>
         `;
       }).join("");
@@ -232,10 +254,10 @@
           change_1y: "1J",
         }[key];
         if (sortKey === key) {
-          btn.className = "sort-btn px-2.5 py-1.5 rounded-md text-xs font-semibold bg-indigo-600 text-white transition";
+          btn.className = "sort-btn shrink-0 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-semibold bg-indigo-600 text-white transition";
           btn.textContent = `${baseLabel} ${sortDir === "asc" ? "↑" : "↓"}`;
         } else {
-          btn.className = "sort-btn px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition";
+          btn.className = "sort-btn shrink-0 px-3 py-2 sm:px-2.5 sm:py-1.5 rounded-md text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition";
           btn.textContent = baseLabel;
         }
       });
@@ -334,7 +356,7 @@
           const colorHex = chg >= 0 ? "#10b981" : "#ef4444";
           const colorClass = chg >= 0 ? "text-emerald-400" : "text-rose-400";
           return `
-            <div onclick="openModal('${s.symbol}', '${p.key}')" class="cursor-pointer bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800 rounded-lg p-2 transition">
+            <div onclick="openModal('${s.symbol}', '${p.key}')" class="shrink-0 w-[124px] sm:w-auto cursor-pointer bg-slate-900/70 active:bg-slate-800 hover:bg-slate-800/80 border border-slate-800 rounded-lg p-2 transition">
               <div class="flex items-center justify-between text-[11px] mb-1">
                 <span class="text-slate-400 font-medium">${p.label}</span>
                 <span class="font-semibold ${colorClass}">${formatPct(chg)}</span>
@@ -345,25 +367,29 @@
         }).join("");
 
         return `
-          <div class="card rounded-xl p-3 grid grid-cols-1 xl:grid-cols-12 gap-3 items-center">
+          <div class="card rounded-xl p-3 grid grid-cols-1 xl:grid-cols-12 gap-2.5 xl:gap-3 items-center">
             <div class="xl:col-span-3 flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
-                  <span class="font-semibold text-white truncate">${s.name}</span>
-                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold">LIVE</span>
+                  <span class="font-semibold text-white truncate text-sm sm:text-base">${s.name}</span>
+                  <span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold">LIVE</span>
                 </div>
-                <div class="text-xs text-slate-400 mt-0.5">${s.symbol}</div>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <span class="text-xs text-slate-400">${s.symbol}</span>
+                  <span class="xl:hidden font-mono font-semibold text-white text-xs">${formatPrice(s.price, s.currency)}</span>
+                </div>
                 <div class="flex flex-wrap gap-1 mt-1.5">${badges}</div>
               </div>
-              <div class="flex items-center gap-1 shrink-0">
-                <button onclick="togglePortfolio('vorauswahl', '${s.symbol}')" title="Zu Vorauswahl hinzufügen/entfernen" class="p-1.5 rounded-md text-xs border ${inVor ? "bg-indigo-600/30 border-indigo-500 text-indigo-300" : "bg-slate-800 border-slate-700 text-slate-400 hover:text-white"}">★</button>
-                <button onclick="togglePortfolio('favoriten', '${s.symbol}')" title="Zu Favoriten hinzufügen/entfernen" class="p-1.5 rounded-md text-xs border ${inFav ? "bg-amber-500/30 border-amber-500 text-amber-300" : "bg-slate-800 border-slate-700 text-slate-400 hover:text-white"}">♥</button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="togglePortfolio('vorauswahl', '${s.symbol}')" title="Zu Vorauswahl hinzufügen/entfernen" class="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 rounded-lg text-sm sm:text-xs border flex items-center justify-center ${inVor ? "bg-indigo-600/30 border-indigo-500 text-indigo-300" : "bg-slate-800 border-slate-700 text-slate-400 hover:text-white"}">★</button>
+                <button onclick="togglePortfolio('favoriten', '${s.symbol}')" title="Zu Favoriten hinzufügen/entfernen" class="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 rounded-lg text-sm sm:text-xs border flex items-center justify-center ${inFav ? "bg-amber-500/30 border-amber-500 text-amber-300" : "bg-slate-800 border-slate-700 text-slate-400 hover:text-white"}">♥</button>
               </div>
             </div>
-            <div class="xl:col-span-1 xl:text-right font-mono font-semibold text-white text-sm">
+            <div class="hidden xl:block xl:col-span-1 xl:text-right font-mono font-semibold text-white text-sm">
               ${formatPrice(s.price, s.currency)}
             </div>
-            <div class="xl:col-span-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+            <!-- Auf dem Smartphone horizontal wischbar, ab Tablet/Desktop 5er-Grid -->
+            <div class="xl:col-span-8 flex overflow-x-auto no-scrollbar sm:grid sm:grid-cols-3 md:grid-cols-5 gap-2">
               ${chartsHtml}
             </div>
           </div>
@@ -374,12 +400,14 @@
       if (remaining > 0) {
         paginationBar.innerHTML = `
           <span class="text-xs text-slate-400">Zeige ${slice.length} von ${filtered.length} Aktien</span>
-          <button onclick="loadMore(false)" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
-            Weitere ${Math.min(PAGE_SIZE, remaining)} laden
-          </button>
-          <button onclick="loadMore(true)" class="px-4 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
-            Alle ${filtered.length} anzeigen
-          </button>
+          <div class="flex gap-2">
+            <button onclick="loadMore(false)" class="px-4 py-2.5 sm:py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
+              Weitere ${Math.min(PAGE_SIZE, remaining)} laden
+            </button>
+            <button onclick="loadMore(true)" class="px-4 py-2.5 sm:py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+              Alle ${filtered.length}
+            </button>
+          </div>
         `;
       } else {
         paginationBar.innerHTML = `<span class="text-xs text-slate-500">Alle ${filtered.length} Aktien angezeigt</span>`;
@@ -417,18 +445,19 @@
         }
         savePortfolios();
 
-        badge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
-        badge.textContent = `LIVE • ${allStocks.length} Aktien • Stand: ${data.updated_at || "unbekannt"}`;
+        badge.className = "inline-flex items-center gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
+        badge.textContent = `LIVE • ${allStocks.length} Aktien • ${data.updated_at || "unbekannt"}`;
         updateSortButtons();
         renderTabs();
         renderStocks();
       } catch (err) {
-        badge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-rose-500/15 text-rose-400 border border-rose-500/30";
+        badge.className = "inline-flex items-center gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-medium bg-rose-500/15 text-rose-400 border border-rose-500/30";
         badge.textContent = `Fehler beim Laden von data.json (${err.message})`;
       }
     }
 
     document.getElementById("refreshBtn").addEventListener("click", loadData);
+    document.getElementById("refreshBtnMobile").addEventListener("click", loadData);
     document.getElementById("searchInput").addEventListener("input", (e) => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
