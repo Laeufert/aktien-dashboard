@@ -269,5 +269,5 @@ def main():
     print(f"\nFertig! {output['count']} von {total} Aktien in data.json gespeichert.")
 
 
-if _name_ == "_main_":
+if _name_ == "__main__":
     main()
