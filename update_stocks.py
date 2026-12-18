@@ -1,144 +1,90 @@
 import json
+import urllib.request
 from datetime import datetime, timezone
+from io import StringIO
+import pandas as pd
 import yfinance as yf
 
 # ==============================================================================
-# Zentrale Aktien-Konfiguration für dein Dashboard
-# Jede Aktie wird hier EINMAL definiert (Ticker, Anzeigename, Währung, Indizes)
-# und von der index.html automatisch auf die passenden Tabs verteilt!
+# Vollständige & automatische Aktien-Konfiguration
+# - NASDAQ 100 & S&P 500 werden automatisch aktuell von Wikipedia geladen!
+# - DAX 40, EURO STOXX 50 & eigene Werte (Singulus, Dell, HP) sind fest definiert
+#   (mit korrekten Börsen-Suffixen .DE, .PA, .AS, .MI, .MC, .HE, .BR, .IR).
+# - Duplikate (z.B. Apple im NASDAQ 100 + S&P 500) werden automatisch zusammengeführt.
 # ==============================================================================
 
-STOCK_DEFINITIONS = [
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; AktienDashboardBot/1.0)"
+}
+
+
+def fetch_html(url: str) -> str:
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return resp.read().decode("utf-8", errors="ignore")
+
+
+def load_sp500_from_wikipedia():
+    url = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+    html = fetch_html(url)
+    tables = pd.read_html(StringIO(html))
+    df = tables[0]
+    items = []
+    for _, row in df.iterrows():
+        raw_sym = str(row["Symbol"]).strip()
+        # Yahoo Finance nutzt Bindestrich statt Punkt (z.B. BRK.B -> BRK-B)
+        symbol = raw_sym.replace(".", "-")
+        name = str(row["Security"]).strip()
+        items.append({
+            "symbol": symbol,
+            "name": name,
+            "currency": "$",
+            "indices": ["S&P 500"],
+        })
+    print(f"Wikipedia S&P 500 geladen: {len(items)} Werte")
+    return items
+
+
+def load_nasdaq100_from_wikipedia():
+    url = "https://en.wikipedia.org/wiki/Nasdaq-100"
+    html = fetch_html(url)
+    tables = pd.read_html(StringIO(html))
+    df = None
+    for t in tables:
+        cols = [str(c).lower() for c in t.columns]
+        if any("ticker" in c or "symbol" in c for c in cols) and any("company" in c or "security" in c for c in cols):
+            if len(t) >= 80:
+                df = t
+                break
+    if df is None:
+        raise RuntimeError("NASDAQ-100 Tabelle auf Wikipedia nicht gefunden.")
+
+    sym_col = next(c for c in df.columns if "ticker" in str(c).lower() or "symbol" in str(c).lower())
+    name_col = next(c for c in df.columns if "company" in str(c).lower() or "security" in str(c).lower())
+
+    items = []
+    for _, row in df.iterrows():
+        symbol = str(row[sym_col]).strip().replace(".", "-")
+        name = str(row[name_col]).strip()
+        if not symbol or symbol.lower() == "nan":
+            continue
+        items.append({
+            "symbol": symbol,
+            "name": name,
+            "currency": "$",
+            "indices": ["NASDAQ 100"],
+        })
+    print(f"Wikipedia NASDAQ 100 geladen: {len(items)} Werte")
+    return items
+
+
+STATIC_DEFINITIONS = [
     # --- Eigene / Vorauswahl ---
     {"symbol": "SNG.DE", "name": "Singulus Technologies", "currency": "€", "indices": ["Vorauswahl"]},
     {"symbol": "DELL",   "name": "Dell Technologies",     "currency": "$", "indices": ["S&P 500", "Vorauswahl"]},
     {"symbol": "HPQ",    "name": "HP Inc.",               "currency": "$", "indices": ["S&P 500", "Vorauswahl"]},
-
-    # --- NASDAQ 100 ---
-    {"symbol": "AAPL",  "name": "Apple",                 "currency": "$", "indices": ["NASDAQ 100", "S&P 500", "Favoriten"]},
-    {"symbol": "MSFT",  "name": "Microsoft",             "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "NVDA",  "name": "NVIDIA",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500", "Favoriten"]},
-    {"symbol": "AMZN",  "name": "Amazon",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "META",  "name": "Meta Platforms",        "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "GOOGL", "name": "Alphabet A",            "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "GOOG",  "name": "Alphabet C",            "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "TSLA",  "name": "Tesla",                 "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "AVGO",  "name": "Broadcom",              "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "COST",  "name": "Costco Wholesale",      "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "NFLX",  "name": "Netflix",               "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "TMUS",  "name": "T-Mobile US",           "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "ASML",  "name": "ASML Holding (US)",     "currency": "$", "indices": ["NASDAQ 100"]},
-    {"symbol": "PEP",   "name": "PepsiCo",               "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "CSCO",  "name": "Cisco Systems",         "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "AMD",   "name": "AMD",                   "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "ADBE",  "name": "Adobe",                 "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "TXN",   "name": "Texas Instruments",     "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "QCOM",  "name": "Qualcomm",              "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "INTU",  "name": "Intuit",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "AMAT",  "name": "Applied Materials",     "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "ISRG",  "name": "Intuitive Surgical",    "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "BKNG",  "name": "Booking Holdings",      "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "HON",   "name": "Honeywell",             "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "CMCSA", "name": "Comcast",               "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "VRTX",  "name": "Vertex Pharmaceuticals","currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "AMGN",  "name": "Amgen",                 "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "SBUX",  "name": "Starbucks",             "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "PANW",  "name": "Palo Alto Networks",    "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "GILD",  "name": "Gilead Sciences",       "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "MU",    "name": "Micron Technology",     "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "ADI",   "name": "Analog Devices",        "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "LRCX",  "name": "Lam Research",          "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "KLAC",  "name": "KLA Corporation",       "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "MDLZ",  "name": "Mondelez",              "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "ADP",   "name": "ADP",                   "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "SNPS",  "name": "Synopsys",              "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "CDNS",  "name": "Cadence Design",        "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "REGN",  "name": "Regeneron",             "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "PYPL",  "name": "PayPal",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "CRWD",  "name": "CrowdStrike",           "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "MELI",  "name": "MercadoLibre",          "currency": "$", "indices": ["NASDAQ 100"]},
-    {"symbol": "MAR",   "name": "Marriott",              "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "CSX",   "name": "CSX Corporation",       "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "ORLY",  "name": "O'Reilly Automotive",   "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "FTNT",  "name": "Fortinet",              "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "WDAY",  "name": "Workday",               "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "ABNB",  "name": "Airbnb",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "NXPI",  "name": "NXP Semiconductors",    "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "MNST",  "name": "Monster Beverage",      "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "CHTR",  "name": "Charter Communications","currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "PCAR",  "name": "PACCAR",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "MRVL",  "name": "Marvell Technology",    "currency": "$", "indices": ["NASDAQ 100"]},
-    {"symbol": "DXCM",  "name": "Dexcom",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "ROST",  "name": "Ross Stores",           "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "AEP",   "name": "American Electric Power","currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "KDP",   "name": "Keurig Dr Pepper",      "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "IDXX",  "name": "IDEXX Laboratories",    "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "FAST",  "name": "Fastenal",              "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "PAYX",  "name": "Paychex",               "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "CPRT",  "name": "Copart",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "EXC",   "name": "Exelon",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "ODFL",  "name": "Old Dominion Freight",  "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "EA",    "name": "Electronic Arts",       "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "CTSH",  "name": "Cognizant",             "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "BKR",   "name": "Baker Hughes",          "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "VRSK",  "name": "Verisk Analytics",      "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "TEAM",  "name": "Atlassian",             "currency": "$", "indices": ["NASDAQ 100"]},
-    {"symbol": "XEL",   "name": "Xcel Energy",           "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "GEHC",  "name": "GE HealthCare",         "currency": "$", "indices": ["NASDAQ 100", "S&P 500"]},
-    {"symbol": "DDOG",  "name": "Datadog",               "currency": "$", "indices": ["NASDAQ 100"]},
-    {"symbol": "ZS",    "name": "Zscaler",               "currency": "$", "indices": ["NASDAQ 100"]},
-
-    # --- Weitere S&P 500 Schwergewichte ---
-    {"symbol": "BRK-B", "name": "Berkshire Hathaway",    "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "LLY",   "name": "Eli Lilly",             "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "JPM",   "name": "JPMorgan Chase",        "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "V",     "name": "Visa",                  "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "UNH",   "name": "UnitedHealth Group",    "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "XOM",   "name": "ExxonMobil",            "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "MA",    "name": "Mastercard",            "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "JNJ",   "name": "Johnson & Johnson",     "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "WMT",   "name": "Walmart",               "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "PG",    "name": "Procter & Gamble",      "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "HD",    "name": "Home Depot",            "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "ABBV",  "name": "AbbVie",                "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "BAC",   "name": "Bank of America",       "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "CVX",   "name": "Chevron",               "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "KO",    "name": "Coca-Cola",             "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "MRK",   "name": "Merck & Co.",           "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "ORCL",  "name": "Oracle",                "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "CRM",   "name": "Salesforce",            "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "TMO",   "name": "Thermo Fisher",         "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "ACN",   "name": "Accenture",             "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "MCD",   "name": "McDonald's",            "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "DIS",   "name": "Walt Disney",           "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "ABT",   "name": "Abbott Laboratories",   "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "WFC",   "name": "Wells Fargo",           "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "DHR",   "name": "Danaher",               "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "VZ",    "name": "Verizon",               "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "IBM",   "name": "IBM",                   "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "PM",    "name": "Philip Morris",         "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "GE",    "name": "GE Aerospace",          "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "CAT",   "name": "Caterpillar",           "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "AXP",   "name": "American Express",      "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "GS",    "name": "Goldman Sachs",         "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "MS",    "name": "Morgan Stanley",        "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "SPGI",  "name": "S&P Global",            "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "BLK",   "name": "BlackRock",             "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "LOW",   "name": "Lowe's",                "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "RTX",   "name": "RTX Corporation",       "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "UNP",   "name": "Union Pacific",         "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "NEE",   "name": "NextEra Energy",        "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "SYK",   "name": "Stryker",               "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "PFE",   "name": "Pfizer",                "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "BA",    "name": "Boeing",                "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "T",     "name": "AT&T",                  "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "COP",   "name": "ConocoPhillips",        "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "UBER",  "name": "Uber Technologies",     "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "LMT",   "name": "Lockheed Martin",       "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "NKE",   "name": "Nike",                  "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "UPS",   "name": "UPS",                   "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "GM",    "name": "General Motors",        "currency": "$", "indices": ["S&P 500"]},
-    {"symbol": "F",     "name": "Ford Motor",            "currency": "$", "indices": ["S&P 500"]},
+    {"symbol": "AAPL",   "name": "Apple",                 "currency": "$", "indices": ["NASDAQ 100", "S&P 500", "Favoriten"]},
+    {"symbol": "NVDA",   "name": "NVIDIA",                "currency": "$", "indices": ["NASDAQ 100", "S&P 500", "Favoriten"]},
 
     # --- DAX 40 (XETRA .DE) ---
     {"symbol": "SAP.DE",  "name": "SAP",                   "currency": "€", "indices": ["DAX", "EURO STOXX 50"]},
@@ -223,6 +169,41 @@ STOCK_DEFINITIONS = [
 ]
 
 
+def build_merged_definitions():
+    merged = {}
+
+    def add_item(item):
+        sym = item["symbol"]
+        if sym not in merged:
+            merged[sym] = {
+                "symbol": sym,
+                "name": item["name"],
+                "currency": item["currency"],
+                "indices": list(dict.fromkeys(item["indices"])),
+            }
+        else:
+            for idx_name in item["indices"]:
+                if idx_name not in merged[sym]["indices"]:
+                    merged[sym]["indices"].append(idx_name)
+
+    for item in STATIC_DEFINITIONS:
+        add_item(item)
+
+    try:
+        for item in load_nasdaq100_from_wikipedia():
+            add_item(item)
+    except Exception as e:
+        print(f"WARNUNG: NASDAQ 100 konnte nicht von Wikipedia geladen werden: {e}")
+
+    try:
+        for item in load_sp500_from_wikipedia():
+            add_item(item)
+    except Exception as e:
+        print(f"WARNUNG: S&P 500 konnte nicht von Wikipedia geladen werden: {e}")
+
+    return list(merged.values())
+
+
 def get_series(ticker_obj, period, interval):
     hist = ticker_obj.history(period=period, interval=interval)
     if hist.empty or "Close" not in hist:
@@ -238,14 +219,17 @@ def get_series(ticker_obj, period, interval):
 
 
 def main():
+    definitions = build_merged_definitions()
+    total = len(definitions)
+    print(f"\nStarte Kursabruf für insgesamt {total} eindeutige Aktien...\n")
+
     output = {
         "updated_at": datetime.now(timezone.utc).strftime("%d.%m.%Y %H:%M UTC"),
         "count": 0,
         "stocks": {}
     }
 
-    total = len(STOCK_DEFINITIONS)
-    for idx, item in enumerate(STOCK_DEFINITIONS, start=1):
+    for idx, item in enumerate(definitions, start=1):
         symbol = item["symbol"]
         try:
             t = yf.Ticker(symbol)
@@ -272,7 +256,8 @@ def main():
                 "6m": m6, "change_6m": cm6,
                 "1y": y1, "change_1y": cy1,
             }
-            print(f"[{idx}/{total}] OK: {symbol} ({price} {item['currency']})")
+            if idx % 25 == 0 or idx == total:
+                print(f"[{idx}/{total}] Fortschritt: {len(output['stocks'])} Aktien gespeichert")
         except Exception as e:
             print(f"[{idx}/{total}] FEHLER bei {symbol}: {e}")
 
@@ -284,5 +269,5 @@ def main():
     print(f"\nFertig! {output['count']} von {total} Aktien in data.json gespeichert.")
 
 
-if __name__ == "__main__":
+if _name_ == "_main_":
     main()
